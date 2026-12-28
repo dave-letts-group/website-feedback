@@ -85,8 +85,9 @@ export async function PATCH(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    // Fire-and-forget: sync status to GitHub
-    syncStatusToGithub(id, body.status);
+    // Wait for GitHub: the detail page treats the issue state as the truth, so
+    // a refresh that runs before this write lands would undo the change.
+    await syncStatusToGithub(id, body.status);
 
     return NextResponse.json({ success: true });
   }
@@ -121,8 +122,9 @@ export async function PATCH(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    // Fire-and-forget: sync status to GitHub
-    syncStatusToGithub(id, body.status);
+    // Wait for GitHub: the detail page treats the issue state as the truth, so
+    // a refresh that runs before this write lands would undo the change.
+    await syncStatusToGithub(id, body.status);
 
     return NextResponse.json({ success: true });
   }

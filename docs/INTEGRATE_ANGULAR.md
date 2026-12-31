@@ -8,7 +8,7 @@ Replace placeholders before starting:
 
 | Placeholder              | Description                                      | Example                                    |
 |--------------------------|--------------------------------------------------|--------------------------------------------|
-| `FEEDBACK_URL`           | WebFeedback backend URL                          | `https://web-feedback.vercel.app`          |
+| `FEEDBACK_URL`           | WebFeedback backend URL                          | `https://website-feedback-pi.vercel.app`          |
 | `FEEDBACK_SITE_KEY`      | Site key from the WebFeedback admin dashboard     | `cmxxxxxxxxxxxxxxxxxxxxxx`                 |
 
 ## Step 1: Environment Variables

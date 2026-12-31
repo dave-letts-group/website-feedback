@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import bcrypt from "bcryptjs";
 
 export async function GET() {
   const session = await getSession();
@@ -22,44 +21,15 @@ export async function PATCH(request: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const body = await request.json();
-    const { name, currentPassword, newPassword } = body;
-
-    const admin = await prisma.admin.findUnique({ where: { id: session.adminId } });
-    if (!admin) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-    const data: { name?: string; password?: string } = {};
-
-    if (name !== undefined) {
-      data.name = name.trim() || null;
+    const { name } = await request.json();
+    if (typeof name !== "string") {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
-    if (newPassword) {
-      if (newPassword.length < 8) {
-        return NextResponse.json(
-          { error: "New password must be at least 8 characters" },
-          { status: 400 },
-        );
-      }
-      if (admin.password) {
-        if (!currentPassword) {
-          return NextResponse.json(
-            { error: "Current password is required" },
-            { status: 400 },
-          );
-        }
-        const valid = await bcrypt.compare(currentPassword, admin.password);
-        if (!valid) {
-          return NextResponse.json(
-            { error: "Current password is incorrect" },
-            { status: 400 },
-          );
-        }
-      }
-      data.password = await bcrypt.hash(newPassword, 10);
-    }
-
-    await prisma.admin.update({ where: { id: session.adminId }, data });
+    await prisma.admin.update({
+      where: { id: session.adminId },
+      data: { name: name.trim() || null },
+    });
 
     return NextResponse.json({ success: true });
   } catch {

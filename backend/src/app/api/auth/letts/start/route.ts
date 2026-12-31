@@ -9,6 +9,7 @@ import {
   randomState,
   signLettsOAuthState,
 } from "@/lib/letts-auth";
+import { safeNext } from "@/lib/identity";
 
 export async function GET(request: NextRequest) {
   if (!isLettsOAuthConfigured()) {
@@ -53,6 +54,7 @@ export async function GET(request: NextRequest) {
     cv,
     intent,
     it: inviteToken,
+    nx: safeNext(request.nextUrl.searchParams.get("next")) || undefined,
   });
 
   const clientId = process.env.LETTS_AUTH_CLIENT_ID!.trim();
@@ -64,6 +66,11 @@ export async function GET(request: NextRequest) {
   url.searchParams.set("state", st);
   url.searchParams.set("code_challenge", pkceCodeChallengeS256(cv));
   url.searchParams.set("code_challenge_method", "S256");
+
+  // Choosing another account: LettsAuth asks who is signing in instead of reusing its session.
+  if (request.nextUrl.searchParams.get("switch") === "1") {
+    url.searchParams.set("prompt", "login");
+  }
 
   const response = NextResponse.redirect(url.toString());
   attachLettsOAuthCookie(response, stateJwt);

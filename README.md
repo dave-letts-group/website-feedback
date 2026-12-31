@@ -36,7 +36,7 @@ A drop-in feedback widget for any website. Users can report bugs, request featur
 Sign up at your WebFeedback instance (or self-host -- see [Development](#development) below).
 After setup you'll have:
 
-- **API URL** -- e.g. `https://web-feedback.vercel.app`
+- **API URL** -- e.g. `https://website-feedback-pi.vercel.app`
 - **Site Key** -- e.g. `cmxxxxxxxxxxxxxxxxxxxxxx` (from Admin > Settings)
 
 ### 2. Add the widget
@@ -145,7 +145,7 @@ widget.close();  // close it
 ```html
 <feedback-widget
   site-key="cmxxxxxxxxxxxxxxxxxxxxxx"
-  api-url="https://web-feedback.vercel.app"
+  api-url="https://website-feedback-pi.vercel.app"
   user-id="usr_12345"
   user-name="Jane Smith"
   metadata='{"plan":"pro","team":"engineering","version":"2.1.0"}'
@@ -297,7 +297,7 @@ Access at `/admin` after signing in.
 | GET    | `/api/feedback`     | List feedback (supports `status`, `category`, `search`, `page`, `limit`) |
 | GET    | `/api/feedback/:id` | Get feedback detail                                                      |
 | PATCH  | `/api/feedback/:id` | Update status                                                            |
-| POST   | `/api/auth/login`   | Sign in                                                                  |
+| GET    | `/api/auth/letts/start` | Sign in with LettsAuth                                               |
 | POST   | `/api/auth/logout`  | Sign out                                                                 |
 | POST   | `/api/setup`        | Create tenant + first admin                                              |
 | GET    | `/api/tenants/me`   | Current tenant info                                                      |
@@ -331,6 +331,8 @@ npx prisma db push
 npm run dev
 ```
 
+People sign in through LettsAuth only, so local work needs a LettsAuth application of its own with the return address `http://localhost:3000/api/auth/letts/callback`. Set `LETTS_AUTH_CLIENT_ID` and `LETTS_AUTH_CLIENT_SECRET` in `backend/.env`. To use another LettsAuth address, set `LETTS_AUTH_ISSUER`.
+
 Open `http://localhost:3000/setup` to create your first tenant and admin account.
 
 ### Demo Page
@@ -350,9 +352,26 @@ Open `demo/index.html` in a browser to see the widget in action. Update the `sit
 | `DATABASE_URL`        | Your PostgreSQL connection string  |
 | `JWT_SECRET`          | A strong random string (32+ chars) |
 | `NEXT_PUBLIC_APP_URL` | Your deployment URL                |
+| `LETTS_AUTH_CLIENT_ID` | Your LettsAuth application's ID   |
+| `LETTS_AUTH_CLIENT_SECRET` | Its secret                    |
+| `LETTSOS_RETURN_URL` | Optional. The LettsOS address that owners return to after connecting a site, for example `https://lettsbilling-dev.online/os/connected`. Connecting from LettsOS is off without it |
 
 
-1. Deploy
+5. Deploy
+
+### Moving from password accounts
+
+Password sign-in has been removed. People who used a password sign in with LettsAuth using the same verified email address, and keep their account. Before deploying over an existing database, look at every account that had a password, since anyone could have created one for an address they do not own:
+
+```sql
+SELECT a."email", a."role", a."createdAt", a."lettsSub" IS NOT NULL AS linked, t."name" AS team,
+  (SELECT count(*) FROM "Admin" m WHERE m."tenantId" = t."id") AS members,
+  (SELECT count(*) FROM "ApiKey" k WHERE k."tenantId" = t."id") AS api_keys,
+  (SELECT count(*) FROM "Site" s WHERE s."tenantId" = t."id" AND s."webhookUrl" IS NOT NULL) AS webhooks
+FROM "Admin" a JOIN "Tenant" t ON t."id" = a."tenantId" WHERE a."password" IS NOT NULL;
+```
+
+Remove accounts that you do not recognise before you deploy. A linked account can still contain team members, API keys or webhooks added by whoever knew the password, so ask its owner to check those. The build applies the migrations. Everyone is signed out once.
 
 ## Tech Stack
 

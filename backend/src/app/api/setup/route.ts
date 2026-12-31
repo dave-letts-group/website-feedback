@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/db";
-import bcrypt from "bcryptjs";
-import { createToken } from "@/lib/auth";
+import { accountFor, createAccount } from "@/lib/accounts";
+import { attachSession } from "@/lib/auth";
 import { verifyNotionCredentials } from "@/lib/notion";
 import { verifyGithubCredentials } from "@/lib/github";
 import { verifyWebhookCredentials } from "@/lib/webhook";
@@ -14,12 +13,20 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
+    const cookieStore = await cookies();
+    const identity = await verifyLettsSetupAssertion(
+      cookieStore.get(COOKIE_SETUP)?.value,
+    );
+    if (!identity) {
+      return NextResponse.json(
+        { error: "Sign in with LettsAuth first, then set up your site." },
+        { status: 401 },
+      );
+    }
+
     const {
       tenantName,
       domain,
-      adminEmail,
-      adminPassword,
-      adminName,
       notionApiKey,
       notionDbId,
       githubToken,
@@ -28,41 +35,11 @@ export async function POST(request: NextRequest) {
       webhookToken,
     } = await request.json();
 
-    const cookieStore = await cookies();
-    const lettsAssertion = await verifyLettsSetupAssertion(
-      cookieStore.get(COOKIE_SETUP)?.value,
-    );
-
-    const trimmedPassword = (adminPassword ?? "").trim();
-    const hasPassword = trimmedPassword.length >= 8;
-
-    if (!tenantName?.trim() || !adminEmail?.trim()) {
+    if (!tenantName?.trim()) {
       return NextResponse.json(
-        { error: "Tenant name and admin email are required" },
+        { error: "Site name is required" },
         { status: 400 },
       );
-    }
-
-    if (!hasPassword && !lettsAssertion) {
-      return NextResponse.json(
-        {
-          error:
-            "Choose a password (8+ characters) or sign up with LettsGroup first.",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (lettsAssertion) {
-      if (
-        adminEmail.trim().toLowerCase() !==
-        lettsAssertion.email.toLowerCase()
-      ) {
-        return NextResponse.json(
-          { error: "Email must match your LettsGroup account" },
-          { status: 400 },
-        );
-      }
     }
 
     const nKey = notionApiKey?.trim() || "";
@@ -140,61 +117,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const existingAdmin = await prisma.admin.findUnique({
-      where: { email: adminEmail },
-    });
-    if (existingAdmin) {
+    if (await accountFor(identity)) {
       return NextResponse.json(
-        { error: "An account with this email already exists" },
-        { status: 409 }
+        { error: "You already have an account. Sign in instead." },
+        { status: 409 },
       );
     }
 
-    const hashedPassword = hasPassword
-      ? await bcrypt.hash(trimmedPassword, 12)
-      : null;
-
-    const tenant = await prisma.tenant.create({
-      data: {
-        name: tenantName,
-        admins: {
-          create: {
-            email: adminEmail.trim(),
-            password: hashedPassword,
-            lettsSub: lettsAssertion?.sub ?? null,
-            name: adminName?.trim() || lettsAssertion?.name || null,
-            role: "owner",
-          },
-        },
-        sites: {
-          create: {
-            name: tenantName,
-            domain: domain || null,
-            notionApiKey: hasNotion ? nKey : null,
-            notionDbId: hasNotion ? nDb : null,
-            notionEnabled: hasNotion,
-            githubToken: hasGithub ? gToken : null,
-            githubRepo: hasGithub ? gRepo : null,
-            githubEnabled: hasGithub,
-            webhookUrl: hasWebhook ? wUrl : null,
-            webhookToken: hasWebhook ? wToken : null,
-            webhookEnabled: hasWebhook,
-          },
-        },
-      },
-      include: {
-        admins: { select: { id: true } },
-        sites: { select: { id: true, siteKey: true } },
-      },
-    });
-
-    const admin = tenant.admins[0];
-    const site = tenant.sites[0];
-    const token = await createToken({
-      adminId: admin.id,
-      tenantId: tenant.id,
-      role: "owner",
-      isSuperAdmin: false,
+    const { tenant, admin, site } = await createAccount(identity, {
+      name: tenantName.trim(),
+      domain: domain?.trim() || null,
+      notionApiKey: hasNotion ? nKey : null,
+      notionDbId: hasNotion ? nDb : null,
+      githubToken: hasGithub ? gToken : null,
+      githubRepo: hasGithub ? gRepo : null,
+      webhookUrl: hasWebhook ? wUrl : null,
+      webhookToken: hasWebhook ? wToken : null,
     });
 
     const response = NextResponse.json({
@@ -203,15 +141,7 @@ export async function POST(request: NextRequest) {
       tenantId: tenant.id,
       siteId: site.id,
     });
-
-    response.cookies.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7,
-      path: "/",
-    });
-
+    await attachSession(response, admin);
     clearLettsSetupAssertionCookie(response);
 
     return response;

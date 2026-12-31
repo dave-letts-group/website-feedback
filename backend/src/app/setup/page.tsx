@@ -2,19 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LettsSsoButton, LettsSsoDivider } from "@/components/letts-sso-button";
+import { LettsSsoButton } from "@/components/letts-sso-button";
 
 export default function SetupPage() {
   const router = useRouter();
   const [booting, setBooting] = useState(true);
-  const [step, setStep] = useState<1 | 2>(1);
-  const [lettsSsoReady, setLettsSsoReady] = useState(false);
+  const [email, setEmail] = useState("");
   const [form, setForm] = useState({
     tenantName: "",
     domain: "",
-    adminName: "",
-    adminEmail: "",
-    adminPassword: "",
     notionApiKey: "",
     notionDbId: "",
     githubToken: "",
@@ -34,15 +30,7 @@ export default function SetupPage() {
         const res = await fetch("/api/auth/letts/pending");
         const data = await res.json();
         if (cancelled) return;
-        if (data.profile) {
-          setLettsSsoReady(true);
-          setForm((f) => ({
-            ...f,
-            adminEmail: data.profile.email,
-            adminName: (f.adminName || data.profile.name || "").trim(),
-          }));
-          setStep(2);
-        }
+        if (data.profile) setEmail(data.profile.email);
       } catch {
         /* ignore */
       } finally {
@@ -56,26 +44,6 @@ export default function SetupPage() {
 
   function update(field: string, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
-  }
-
-  function goToStep2() {
-    setError("");
-    if (lettsSsoReady) {
-      setStep(2);
-      return;
-    }
-    const email = form.adminEmail.trim();
-    if (!email) {
-      setError("Enter your email, or sign in with LettsGroup.");
-      return;
-    }
-    if (form.adminPassword.trim().length < 8) {
-      setError(
-        "Use a password of at least 8 characters, or sign in with LettsGroup.",
-      );
-      return;
-    }
-    setStep(2);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -158,108 +126,19 @@ export default function SetupPage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
             </svg>
           </div>
-          <p className="text-xs font-medium text-indigo-600 uppercase tracking-wide mb-1">
-            Step {step} of 2
-          </p>
           <h1 className="text-2xl font-bold text-gray-900">
-            {step === 1 ? "Verify your account" : "Configure your site"}
+            {email ? "Configure your site" : "Create your account"}
           </h1>
           <p className="text-gray-500 mt-1">
-            {step === 1
-              ? "Sign in with LettsGroup or use email and password, then set up your workspace."
-              : "Name your site, add allowed domains, and optionally connect integrations."}
+            {email
+              ? "Name your site, add allowed domains, and optionally connect integrations."
+              : "Sign in with LettsAuth, or create a LettsAuth account, then set up your site."}
           </p>
         </div>
 
-        {step === 1 ? (
+        {!email ? (
           <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-8 space-y-5">
-            {error && (
-              <div className="bg-red-50 text-red-700 text-sm px-4 py-3 rounded-lg border border-red-100">
-                {error}
-              </div>
-            )}
-
             <LettsSsoButton intent="setup" variant="light" />
-            <LettsSsoDivider variant="light" />
-
-            <p className="text-xs text-gray-500 -mt-1">
-              After LettsGroup sign-in you&apos;ll continue here automatically to enter your site details (no extra redirect to finish).
-            </p>
-
-            {lettsSsoReady ? (
-              <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
-                <p className="text-sm font-medium text-emerald-900">LettsGroup verified</p>
-                <div>
-                  <p className="text-xs text-emerald-800/80">Email</p>
-                  <p className="text-sm font-mono text-gray-900">{form.adminEmail}</p>
-                </div>
-                {form.adminName ? (
-                  <div>
-                    <p className="text-xs text-emerald-800/80">Name</p>
-                    <p className="text-sm text-gray-900">{form.adminName}</p>
-                  </div>
-                ) : null}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Password (optional)
-                  </label>
-                  <input
-                    type="password"
-                    value={form.adminPassword}
-                    onChange={(e) => update("adminPassword", e.target.value)}
-                    minLength={0}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                    placeholder="Add a password to sign in with email too"
-                  />
-                </div>
-              </div>
-            ) : (
-              <fieldset className="space-y-4">
-                <legend className="text-sm font-semibold text-gray-900 mb-1">
-                  Or register with email
-                </legend>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
-                  <input
-                    type="text"
-                    value={form.adminName}
-                    onChange={(e) => update("adminName", e.target.value)}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                    placeholder="Jane Smith"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Email *</label>
-                  <input
-                    type="email"
-                    value={form.adminEmail}
-                    onChange={(e) => update("adminEmail", e.target.value)}
-                    required
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                    placeholder="admin@example.com"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Password *</label>
-                  <input
-                    type="password"
-                    value={form.adminPassword}
-                    onChange={(e) => update("adminPassword", e.target.value)}
-                    minLength={8}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                    placeholder="At least 8 characters"
-                  />
-                </div>
-              </fieldset>
-            )}
-
-            <button
-              type="button"
-              onClick={goToStep2}
-              className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors"
-            >
-              Continue to site setup
-            </button>
 
             <p className="text-center text-sm text-gray-500">
               Already have an account?{" "}
@@ -279,16 +158,9 @@ export default function SetupPage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setStep(1);
-              }}
-              className="text-sm text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"
-            >
-              <span aria-hidden>←</span> Back to account
-            </button>
+            <p className="text-sm text-gray-500">
+              Signed in as <span className="font-medium text-gray-900">{email}</span>
+            </p>
 
             <fieldset className="space-y-4">
               <legend className="text-sm font-semibold text-gray-900 mb-2">Your site</legend>

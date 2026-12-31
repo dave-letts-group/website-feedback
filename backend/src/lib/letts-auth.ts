@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { createHash, randomBytes } from "crypto";
 import type { NextResponse } from "next/server";
+import { verifiedIdentity, type VerifiedIdentity } from "./identity.ts";
 
 /**
  * LettsGroup Auth (OIDC): https://auth.letts.group/.well-known/openid-configuration
@@ -11,8 +12,6 @@ import type { NextResponse } from "next/server";
  *   NEXT_PUBLIC_APP_URL (origin for redirect_uri)
  * Optional:
  *   LETTS_AUTH_ISSUER — override issuer (default https://auth.letts.group)
- *
- * Client: set NEXT_PUBLIC_LETTS_SSO_ENABLED=true to show SSO buttons.
  *
  * Letts requires PKCE (RFC 7636): code_challenge on /authorize, code_verifier on /token.
  */
@@ -70,6 +69,8 @@ export interface LettsOAuthStatePayload {
   intent: LettsOAuthIntent;
   /** Invite acceptance token when intent === "invite" */
   it?: string;
+  /** Page on this site to open afterwards, already checked by safeNext */
+  nx?: string;
 }
 
 export async function signLettsOAuthState(
@@ -98,18 +99,18 @@ export async function verifyLettsOAuthState(
   }
 }
 
-export interface LettsSetupAssertion {
-  typ: "letts-setup";
-  email: string;
-  name: string | null;
-  sub: string;
-}
-
+/**
+ * Remembers a verified person while they set up their account. Their LettsAuth
+ * id has its own claim: `sub` names the token's purpose, and the two must not mix.
+ */
 export async function signLettsSetupAssertion(
-  data: Omit<LettsSetupAssertion, "typ">,
+  identity: VerifiedIdentity,
 ): Promise<string> {
-  const payload: LettsSetupAssertion = { typ: "letts-setup", ...data };
-  return new SignJWT(payload as unknown as Record<string, unknown>)
+  return new SignJWT({
+    person: identity.sub,
+    email: identity.email,
+    name: identity.name,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject("letts-setup")
     .setExpirationTime("15m")
@@ -118,15 +119,18 @@ export async function signLettsSetupAssertion(
 
 export async function verifyLettsSetupAssertion(
   token: string | undefined,
-): Promise<LettsSetupAssertion | null> {
+): Promise<VerifiedIdentity | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), {
       subject: "letts-setup",
     });
-    const p = payload as unknown as LettsSetupAssertion;
-    if (p.typ !== "letts-setup" || !p.email || !p.sub) return null;
-    return p;
+    return verifiedIdentity({
+      sub: payload.person,
+      email: payload.email,
+      name: payload.name,
+      email_verified: true,
+    });
   } catch {
     return null;
   }
@@ -167,15 +171,9 @@ export async function exchangeLettsCode(
   return res.json() as Promise<LettsTokenResponse>;
 }
 
-export interface LettsUserInfo {
-  sub: string;
-  email?: string;
-  name?: string;
-}
-
 export async function fetchLettsUserInfo(
   accessToken: string,
-): Promise<LettsUserInfo> {
+): Promise<unknown> {
   const { userinfo } = lettsEndpoints();
   const res = await fetch(userinfo, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -184,7 +182,7 @@ export async function fetchLettsUserInfo(
     const t = await res.text();
     throw new Error(`Letts userinfo error: ${res.status} ${t}`);
   }
-  return res.json() as Promise<LettsUserInfo>;
+  return res.json();
 }
 
 export async function revokeLettsToken(refreshToken: string) {

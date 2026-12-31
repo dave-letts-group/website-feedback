@@ -23,13 +23,6 @@ export default function SettingsPage() {
   const [profileSuccess, setProfileSuccess] = useState("");
   const [profileError, setProfileError] = useState("");
 
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-
   const [tenantName, setTenantName] = useState("");
   const [tenantNameInput, setTenantNameInput] = useState("");
   const [tenantSaving, setTenantSaving] = useState(false);
@@ -109,39 +102,6 @@ export default function SettingsPage() {
       setProfileError("Network error");
     } finally {
       setProfileSaving(false);
-    }
-  }
-
-  async function handlePasswordSave(e: React.FormEvent) {
-    e.preventDefault();
-    setPasswordError("");
-    setPasswordSuccess("");
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError("New passwords do not match");
-      return;
-    }
-
-    setPasswordSaving(true);
-    try {
-      const res = await fetch("/api/admin/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPasswordError(data.error || "Failed to update password");
-      } else {
-        setPasswordSuccess("Password updated");
-        setCurrentPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-      }
-    } catch {
-      setPasswordError("Network error");
-    } finally {
-      setPasswordSaving(false);
     }
   }
 
@@ -447,7 +407,7 @@ export default function SettingsPage() {
                 disabled
                 className="w-full px-4 py-2.5 border border-gray-200 rounded-lg bg-gray-50 text-gray-500 cursor-not-allowed"
               />
-              <p className="text-xs text-gray-400 mt-1">Email cannot be changed here.</p>
+              <p className="text-xs text-gray-400 mt-1">Your email comes from LettsAuth.</p>
             </div>
             {profileError && (
               <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg border border-red-100">{profileError}</p>
@@ -461,58 +421,6 @@ export default function SettingsPage() {
               className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
             >
               {profileSaving ? "Saving..." : "Save Changes"}
-            </button>
-          </form>
-        </div>
-
-        {/* Change Password */}
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Change Password</h2>
-          <form onSubmit={handlePasswordSave} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Current Password</label>
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">New Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                minLength={8}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-              />
-              <p className="text-xs text-gray-400 mt-1">Minimum 8 characters.</p>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm New Password</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-              />
-            </div>
-            {passwordError && (
-              <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg border border-red-100">{passwordError}</p>
-            )}
-            {passwordSuccess && (
-              <p className="text-sm text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-100">{passwordSuccess}</p>
-            )}
-            <button
-              type="submit"
-              disabled={passwordSaving}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
-            >
-              {passwordSaving ? "Updating..." : "Update Password"}
             </button>
           </form>
         </div>

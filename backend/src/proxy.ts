@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { jwtVerify } from "jose";
-
-const secret = new TextEncoder().encode(
-  process.env.JWT_SECRET || "change-me-in-production-please"
-);
+import { safeNext } from "@/lib/identity";
+import { verifyToken } from "@/lib/session-token";
 
 function isGuestOnlyAuthPath(pathname: string) {
   return (
@@ -16,38 +13,27 @@ function isGuestOnlyAuthPath(pathname: string) {
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search, searchParams } = request.nextUrl;
+  const token = request.cookies.get("auth-token")?.value;
+  const signedIn = Boolean(token && (await verifyToken(token)));
 
   if (isGuestOnlyAuthPath(pathname)) {
-    const token = request.cookies.get("auth-token")?.value;
-    if (token) {
-      try {
-        await jwtVerify(token, secret);
-        return NextResponse.redirect(new URL("/admin", request.url));
-      } catch {
-        const res = NextResponse.next();
-        res.cookies.delete("auth-token");
-        return res;
-      }
+    if (signedIn) {
+      const next = safeNext(searchParams.get("next")) || "/admin";
+      return NextResponse.redirect(new URL(next, request.url));
     }
-    return NextResponse.next();
+    const response = NextResponse.next();
+    if (token) response.cookies.delete("auth-token");
+    return response;
   }
 
-  if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/login")) {
-    const token = request.cookies.get("auth-token")?.value;
-    if (!token) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
-    }
-    try {
-      await jwtVerify(token, secret);
-      return NextResponse.next();
-    } catch {
-      const response = NextResponse.redirect(
-        new URL("/admin/login", request.url)
-      );
-      response.cookies.delete("auth-token");
-      return response;
-    }
+  if (pathname.startsWith("/admin") && !signedIn) {
+    const login = new URL("/admin/login", request.url);
+    const next = safeNext(pathname + search);
+    if (next && next !== "/admin") login.searchParams.set("next", next);
+    const response = NextResponse.redirect(login);
+    if (token) response.cookies.delete("auth-token");
+    return response;
   }
 
   return NextResponse.next();

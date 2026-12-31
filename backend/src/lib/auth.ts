@@ -1,33 +1,9 @@
-import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import type { NextResponse } from "next/server";
 import { prisma } from "./db";
+import { createToken, verifyToken, type SessionPayload } from "./session-token";
 
-const secret = new TextEncoder().encode(
-  process.env.JWT_SECRET || "change-me-in-production-please"
-);
-
-export interface SessionPayload {
-  adminId: string;
-  tenantId: string;
-  role: string;
-  isSuperAdmin: boolean;
-}
-
-export async function createToken(payload: SessionPayload) {
-  return new SignJWT(payload as unknown as Record<string, unknown>)
-    .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("7d")
-    .sign(secret);
-}
-
-export async function verifyToken(token: string) {
-  try {
-    const { payload } = await jwtVerify(token, secret);
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
-}
+export { createToken, type SessionPayload };
 
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
@@ -44,6 +20,28 @@ export async function getSession(): Promise<SessionPayload | null> {
 
   if (!admin) return null;
   return { ...jwt, role: admin.role, isSuperAdmin: admin.isSuperAdmin };
+}
+
+export const authCookie = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  maxAge: 60 * 60 * 24 * 7,
+  path: "/",
+};
+
+/** Sign this person in on the response. */
+export async function attachSession(
+  response: NextResponse,
+  admin: { id: string; tenantId: string; role: string; isSuperAdmin: boolean },
+) {
+  const token = await createToken({
+    adminId: admin.id,
+    tenantId: admin.tenantId,
+    role: admin.role,
+    isSuperAdmin: admin.isSuperAdmin,
+  });
+  response.cookies.set("auth-token", token, authCookie);
 }
 
 export function requireRole(session: SessionPayload, ...roles: string[]) {

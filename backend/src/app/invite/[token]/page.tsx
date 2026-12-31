@@ -1,8 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useRouter, useParams, useSearchParams } from "next/navigation";
-import { LettsSsoButton, LettsSsoDivider } from "@/components/letts-sso-button";
+import { useParams, useSearchParams } from "next/navigation";
+import { LettsSsoButton } from "@/components/letts-sso-button";
 import { inviteLettsErrorMessage } from "@/lib/letts-errors";
 
 interface InviteDetails {
@@ -19,7 +19,6 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 function InviteAcceptInner() {
-  const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
   const token = params.token as string;
@@ -28,16 +27,7 @@ function InviteAcceptInner() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
 
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-  const [lettsUrlError, setLettsUrlError] = useState("");
-
-  useEffect(() => {
-    const msg = inviteLettsErrorMessage(searchParams.get("letts_error"));
-    if (msg) setLettsUrlError(msg);
-  }, [searchParams]);
+  const lettsUrlError = inviteLettsErrorMessage(searchParams.get("letts_error"));
 
   useEffect(() => {
     async function fetchInvite() {
@@ -57,40 +47,6 @@ function InviteAcceptInner() {
     }
     fetchInvite();
   }, [token]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitError("");
-
-    if (!password || password.length < 8) {
-      setSubmitError(
-        "Enter a password (8+ characters) or use Continue with LettsGroup.",
-      );
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const res = await fetch(`/api/team/invites/${token}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() || undefined, password }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setSubmitError(data.error || "Failed to accept invite");
-        return;
-      }
-
-      router.push("/admin");
-    } catch {
-      setSubmitError("Network error. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 px-4">
@@ -142,55 +98,24 @@ function InviteAcceptInner() {
               <p className="text-sm text-gray-400 mt-1">{invite.email}</p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-5">
               {lettsUrlError && (
                 <div className="bg-amber-50 text-amber-900 text-sm px-4 py-3 rounded-lg border border-amber-100">
                   {lettsUrlError}
                 </div>
               )}
 
-              <LettsSsoButton intent="invite" inviteToken={token} variant="light" />
-              <LettsSsoDivider variant="light" />
-
-              {submitError && (
-                <div className="bg-red-50 text-red-700 text-sm px-4 py-3 rounded-lg border border-red-100">
-                  {submitError}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Your name"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Password (if not using LettsGroup above)
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={8}
-                  placeholder="Minimum 8 characters"
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-gray-900"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full bg-indigo-600 text-white py-2.5 rounded-lg font-semibold hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {submitting ? "Creating account..." : "Accept Invite & Join"}
-              </button>
-            </form>
+              <LettsSsoButton
+                intent="invite"
+                inviteToken={token}
+                variant="light"
+                offerSwitch={Boolean(lettsUrlError)}
+              />
+              <p className="text-center text-sm text-gray-500">
+                Sign in to LettsAuth with {invite.email}, or create a LettsAuth
+                account with that address.
+              </p>
+            </div>
 
             <p className="text-center text-sm text-gray-500 mt-5">
               Already have an account?{" "}
